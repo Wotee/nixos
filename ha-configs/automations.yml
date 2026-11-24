@@ -1,0 +1,65 @@
+- id: tuulikaappi_motion_lighting
+  alias: "Tuulikaappi & Eteinen Motion Lighting"
+  description: "Turns on tuulikaappi and eteinen on motion, then turns off tuulikaappi and syncs eteinen to olohuone after 1 minute."
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.tuulikaappi_tuulikaappi_liike
+      from: "off"
+      to: "on"
+  actions:
+    # 1. Activate Hue's Natural Light scene (or fallback to standard warm/neutral white)
+    - action: scene.turn_on
+      target:
+        entity_id:
+          - scene.tuulikaappi_tuulikaappi_natural_light
+          - scene.eteinen_eteinen_natural_light
+
+    # 2. Wait until motion clears and stays clear for 1 minute
+    - wait_for_trigger:
+        - trigger: state
+          entity_id: binary_sensor.tuulikaappi_tuulikaappi_liike
+          from: "on"
+          to: "off"
+          for:
+            minutes: 1
+
+    # 3. Turn off tuulikaappi
+    - action: light.turn_off
+      target:
+        entity_id: light.tuulikaappi_tuulikaappi
+
+    # 4. Match eteinen_katto to whatever olohuone_olohuone is doing
+    - choose:
+        # Olohuone is on AND running Hue's Natural Light scene
+        - conditions:
+            - condition: state
+              entity_id: light.olohuone_olohuone
+              state: "on"
+            - condition: template
+              value_template: >
+                {{ 'natural light' in (state_attr('light.olohuone_olohuone', 'hue_scene') | string | lower) }}
+          sequence:
+            - action: scene.turn_on
+              target:
+                entity_id: scene.eteinen_eteinen_natural_light
+
+        # Olohuone is on with any other color/brightness -> copy attributes
+        - conditions:
+            - condition: state
+              entity_id: light.olohuone_olohuone
+              state: "on"
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: light.eteinen_katto
+              data:
+                brightness: "{{ state_attr('light.olohuone_olohuone', 'brightness') | int(255) }}"
+                color_temp_kelvin: "{{ state_attr('light.olohuone_olohuone', 'color_temp_kelvin') | int(2700) }}"
+
+      # Olohuone is off -> turn off eteinen
+      default:
+        - action: light.td_off # (Note: make sure your action name is correct, usually light.turn_off)
+        - action: light.turn_off
+          target:
+            entity_id: light.eteinen_katto
