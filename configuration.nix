@@ -59,7 +59,7 @@
       "hue"
     ];
     config = {
-      default_config = {};
+      automation = "!include /etc/nixos/ha-configs/automations.yml";
     };
   };
 
@@ -89,6 +89,7 @@
 
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users."wote" = {
+    linger = true;
     isNormalUser = true;
     description = "Wote";
     extraGroups = [ "networkmanager" "wheel" ];
@@ -120,6 +121,19 @@
     wget
     gh
   ];
+
+  services.logind.settings.Login = {
+  	HandleLidSwitch = "ignore";
+	HandleLidSwitchExternalPower = "ignore";
+	HandleLidSwitchDocked = "ignore";
+  };
+
+  systemd.sleep.settings.Sleep = {
+    AllowSuspend = "no";
+    AllowHibernation = "no";
+    AllowSuspendThenHibernation = "no";
+    AllowHybridSleep = "no";
+  };
 
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
