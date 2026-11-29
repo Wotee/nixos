@@ -62,3 +62,64 @@
         - action: light.turn_off
           target:
             entity_id: light.eteinen
+
+- id: saliaamu_rutiini
+  alias: "Saliaamujen rutiini"
+  description: "Turns on various lights during morning if armed the night before, then disarms itself."
+  mode: single
+  trigger:
+    - platform: time
+      at: "05:05:00"
+  condition:
+    - condition: state
+      entity_id: input_boolean.morning_wakeup_enabled
+      state: "on"
+  action:
+    # 05:05 - Turn on Bedroom and Bathroom
+    - service: light.turn_on
+      target:
+        entity_id: light.vasen
+      data:
+        brightness: 1
+    # 05:05 - Turn on Bathroom at ~50% brightness
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.lightstrip
+      data:
+        brightness: 128
+
+    # Wait 1 minute -> 05:06 - Turn off Bedroom
+    - delay:
+        minutes: 1
+    - service: light.turn_off
+      target:
+        entity_id: light.vasen
+
+    # Wait 4 minutes -> 05:10 - Turn on Kitchen
+    - delay:
+        minutes: 4
+    - service: light.turn_on
+      target:
+        entity_id: light.keittio
+      data:
+        brightness: 200
+
+    # Wait 2 minutes -> 05:12 - Turn off Bathroom
+    - delay:
+        minutes: 2
+    - service: light.turn_off
+      target:
+        entity_id: light.lightstrip
+
+    # Wait 18 minutes -> 05:30 - Turn off Kitchen
+    - delay:
+        minutes: 18
+    - service: light.turn_off
+      target:
+        entity_id: light.keittio
+
+    # Disarm the toggle so it does not repeat tomorrow
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.morning_wakeup_enabled
