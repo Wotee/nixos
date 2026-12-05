@@ -55,11 +55,45 @@
 
   services.home-assistant = {
     enable = true;
+    config = {
+      homeassistant = {
+        external_url = "http://192.168.101.156:8123";
+        internal_url = "http://192.168.101.156:8123";
+	auth_providers = [
+	  { type = "homeassistant"; }
+	  {
+	    type = "trusted_networks";
+	    trusted_networks = [ "192.168.101.0/24" "127.0.0.1" ];
+	    allow_bypass_login = false;
+	  }
+	];
+      };
+      http = {
+        server_host = "0.0.0.0";
+        trusted_proxies = [ "192.168.101.0/24" ];
+        use_x_forwarded_for = true;
+      };
+    };
     extraComponents = [
       "hue"
+      "google_translate"
+      "mobile_app"
+    ];
+    extraPackages = python3Packages: with python3Packages; [
+      aiousbwatcher
+      serialx
     ];
     config = {
       automation = "!include /etc/nixos/ha-configs/automations.yml";
+      wake_on_lan = {};
+
+      switch = [
+        {
+	  platform = "wake_on_lan";
+	  mac = "04:D9:F5:37:0B:DA";
+	  name = "Olkkari PC";
+	}
+      ];
     };
   };
 
