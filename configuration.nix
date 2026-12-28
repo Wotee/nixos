@@ -63,6 +63,8 @@
     };
   };
 
+  services.verto-water.enable = true;
+
   # Allow access to Home Assistant from local network
   networking.firewall.allowedTCPPorts = [ 8123 ];
 

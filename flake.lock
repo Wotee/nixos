@@ -18,7 +18,23 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "verto-water": "verto-water"
+      }
+    },
+    "verto-water": {
+      "locked": {
+        "lastModified": 1798453968,
+        "narHash": "sha256-DYLmvq1kNAtOLBInHhtDHXE3QnN8G+6jTcHrKVGTU2w=",
+        "owner": "Wotee",
+        "repo": "verto-home-assistant",
+        "rev": "f7a42e287f764a2c643cb9fbaed8c15a6a5b525d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Wotee",
+        "repo": "verto-home-assistant",
+        "type": "github"
       }
     }
   },
