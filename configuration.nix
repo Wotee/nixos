@@ -78,6 +78,7 @@
     extraComponents = [
       "hue"
       "google_translate"
+      "miele"
       "mobile_app"
     ];
     extraPackages = python3Packages: with python3Packages; [
