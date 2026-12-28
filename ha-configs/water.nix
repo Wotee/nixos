@@ -1,17 +1,22 @@
-{ pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   currency = "EUR";
+  collectionKey = "energy_water-usage";
+  summaryModule = ./verto-water-summary.js;
+  summaryVersion = builtins.substring 0 12 (builtins.hashFile "sha256" summaryModule);
   meters = [
     {
       kind = "cold";
       name = "Cold water";
       pricePerCubicMeter = "5.95";
+      color = "#1976d2";
     }
     {
       kind = "hot";
       name = "Hot water";
       pricePerCubicMeter = "11.40";
+      color = "#d32f2f";
     }
   ];
   meterEntity = meter: "sensor.verto_${meter.kind}_water_total";
@@ -46,16 +51,22 @@ let
     inherit name entity;
     type = "statistic";
     period = "energy_date_selection";
+    collection_key = collectionKey;
     stat_type = "change";
   };
 
   waterDashboard = (pkgs.formats.yaml { }).generate "water-dashboard.yaml" {
     views = [
       {
-        title = "Water";
+        title = "Vesi";
         path = "usage";
         cards = [
-          { type = "energy-date-selection"; }
+          { type = "energy-date-selection"; collection_key = collectionKey; }
+          {
+            type = "custom:verto-water-summary";
+            collection_key = collectionKey;
+            meters = map (meter: { entity = meterEntity meter; inherit (meter) color; }) meters;
+          }
           {
             type = "statistics-graph";
             title = "Daily water use";
@@ -63,7 +74,8 @@ let
             period = "day";
             stat_types = [ "change" ];
             energy_date_selection = true;
-            entities = map (meter: { entity = meterEntity meter; inherit (meter) name; }) meters;
+            collection_key = collectionKey;
+            entities = map (meter: { entity = meterEntity meter; inherit (meter) name color; }) meters;
           }
           (periodTotal "Total water cost" "sensor.verto_water_cost")
         ] ++ map (meter: periodTotal "${meter.name} cost" (costEntity meter)) meters;
@@ -72,8 +84,15 @@ let
   };
 in
 {
+  systemd.services.home-assistant.preStart = lib.mkAfter ''
+    ${pkgs.coreutils}/bin/install -Dm644 ${summaryModule} ${
+      lib.escapeShellArg "${config.services.home-assistant.configDir}/www/verto-water-summary.js"
+    }
+  '';
+
   services.home-assistant.config = {
     energy = {};
+    frontend.extra_module_url = [ "/local/verto-water-summary.js?v=${summaryVersion}" ];
     recorder = {};
 
     lovelace.dashboards.water-usage = {
