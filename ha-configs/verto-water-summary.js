@@ -26,9 +26,7 @@ class VertoWaterSummary extends HTMLElement {
         .message { margin: 0 16px 12px; color: var(--secondary-text-color); }
         .flow { margin: 0; padding: 0 16px 12px; color: var(--primary-text-color); }
         .flow figcaption { margin-bottom: 8px; font-weight: 600; }
-        .flow svg { display: block; width: 100%; height: auto; }
-        .flow text { fill: var(--primary-text-color); font-size: 13px; }
-        .flow .node-volume { fill: var(--secondary-text-color); font-size: 12px; }
+        ha-sankey-chart { height: 240px; }
         .flow-note { margin: 4px 0 0; color: var(--secondary-text-color); }
       </style>
       <ha-card>
@@ -42,9 +40,7 @@ class VertoWaterSummary extends HTMLElement {
         <p class="message" hidden></p>
         <figure class="flow">
           <figcaption>Water use breakdown</figcaption>
-          <div class="flow-diagram" hidden>
-            <svg viewBox="0 0 350 166" role="img"></svg>
-          </div>
+          <div class="flow-diagram" hidden></div>
           <p class="flow-note" role="status">Waiting for water readings.</p>
         </figure>
       </ha-card>`;
@@ -133,7 +129,7 @@ class VertoWaterSummary extends HTMLElement {
 
       const total = Number.isFinite(cold) && Number.isFinite(hot) ? cold + hot : null;
       const provisional = endTime.getTime() > Date.now() - VERTO_REPORTING_LAG_MS;
-      this.#showUsage([cold, hot, total], "", washingMachine, provisional);
+      await this.#showUsage([cold, hot, total], "", washingMachine, provisional);
     } catch {
       if (request === this.#request) {
         this.#showUsage([], "Could not load water usage for the selected dates.");
@@ -150,10 +146,10 @@ class VertoWaterSummary extends HTMLElement {
     const message = this.shadowRoot.querySelector(".message");
     message.textContent = error;
     message.hidden = !error;
-    this.#showFlow(values, washingMachine, litres, Boolean(error), provisional);
+    return this.#showFlow(values, washingMachine, litres, Boolean(error), provisional);
   }
 
-  #showFlow([cold, hot, total], washingMachine, litres, failed, provisional) {
+  async #showFlow([cold, hot, total], washingMachine, litres, failed, provisional) {
     const diagram = this.shadowRoot.querySelector(".flow-diagram");
     const note = this.shadowRoot.querySelector(".flow-note");
     diagram.hidden = true;
@@ -187,59 +183,62 @@ class VertoWaterSummary extends HTMLElement {
     note.hidden = notes.length === 0;
     if (!meterReported || total === 0) return;
 
-    const plotHeight = 88;
-    const top = 33;
-    const gap = 32;
-    const barWidth = 9;
-    const node = (label, value, color, x, y) => ({
-      label, value, color, x, y, height: value / total * plotHeight,
-    });
-    const source = node("Total water", total, "currentColor", 12, top + gap / 2);
-    const coldNode = node("Cold water", cold, this.#config.meters[0].color, showWasher ? 120 : 228, top);
-    const hotNode = node("Hot water", hot, this.#config.meters[1].color, coldNode.x, top + coldNode.height + gap);
-    const nodes = [source, coldNode, hotNode];
-    const links = [[source, coldNode, 0], [source, hotNode, coldNode.height]];
+    const request = this.#request;
+    try {
+      await loadWaterSankeyChart();
+    } catch {
+      if (request === this.#request) {
+        note.textContent = [...notes, "Could not load Home Assistant's Sankey chart."].join(" ");
+        note.hidden = false;
+      }
+      return;
+    }
+    if (request !== this.#request) return;
+
+    const neutral = getComputedStyle(diagram).getPropertyValue("--primary-text-color").trim() || "#727272";
+    const [coldMeter, hotMeter] = this.#config.meters;
+    const nodes = [
+      { id: "total", label: "Total water", value: total, color: neutral, index: 0 },
+      { id: "cold", label: "Cold water", value: cold, color: coldMeter.color, index: 1 },
+      { id: "hot", label: "Hot water", value: hot, color: hotMeter.color, index: 1 },
+    ];
+    const links = [{ source: "total", target: "cold" }, { source: "total", target: "hot" }];
     if (showWasher) {
-      const washer = node("Washing machine", washingMachine, coldNode.color, 229, top);
-      const other = node("Other cold water", cold - washingMachine, coldNode.color, 229, top + washer.height + gap);
-      nodes.push(washer, other);
-      links.push([coldNode, washer, 0], [coldNode, other, washer.height]);
+      nodes.push(
+        { id: "washer", label: "Washing machine", value: washingMachine, color: coldMeter.color, index: 2 },
+        { id: "other", label: "Other cold water", value: cold - washingMachine, color: coldMeter.color, index: 2 },
+      );
+      links.push({ source: "cold", target: "washer" }, { source: "cold", target: "other" });
     }
 
-    const svg = diagram.querySelector("svg");
-    svg.replaceChildren();
-    svg.setAttribute("aria-label", nodes.map(({ label, value }) => `${label}: ${litres(value)}`).join(". "));
-    for (const [from, to, offset] of links) {
-      if (to.height === 0) continue;
-      const startX = from.x + barWidth;
-      const startY = from.y + offset;
-      const endX = to.x;
-      const endY = to.y;
-      const middleX = (startX + endX) / 2;
-      svg.append(svgElement("path", {
-        fill: to.color,
-        "fill-opacity": 0.32,
-        d: `M ${startX} ${startY} C ${middleX} ${startY}, ${middleX} ${endY}, ${endX} ${endY}
-            v ${to.height} C ${middleX} ${endY + to.height}, ${middleX} ${startY + to.height},
-            ${startX} ${startY + to.height} Z`,
-      }));
-    }
-    for (const { label, value, color, x, y, height } of nodes) {
-      svg.append(
-        svgElement("rect", { x, y, width: barWidth, height, rx: 2, fill: color }),
-        svgElement("text", { x, y: y - 18 }, label),
-        svgElement("text", { x, y: y - 4, class: "node-volume" }, litres(value)),
-      );
-    }
+    const chart = diagram.querySelector("ha-sankey-chart") ?? document.createElement("ha-sankey-chart");
+    chart.showValues = true;
+    chart.valueFormatter = litres;
+    chart.data = { nodes, links };
+    chart.setAttribute("role", "img");
+    chart.setAttribute("aria-label", nodes.map(({ label, value }) => `${label}: ${litres(value)}`).join(". "));
+    if (!chart.isConnected) diagram.append(chart);
     diagram.hidden = false;
   }
 }
 
-function svgElement(tag, attributes, text = "") {
-  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  element.textContent = text;
-  return element;
+async function loadWaterSankeyChart() {
+  if (customElements.get("ha-sankey-chart")) return;
+
+  // Loading the built-in water card registers the chart without changing Energy preferences.
+  const { createCardElement } = await window.loadCardHelpers();
+  createCardElement({ type: "water-sankey" });
+  let timeout;
+  try {
+    await Promise.race([
+      customElements.whenDefined("ha-sankey-chart"),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("The Sankey chart did not load.")), 10_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 customElements.define("verto-water-summary", VertoWaterSummary);
