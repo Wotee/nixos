@@ -156,6 +156,7 @@
     neovim
     wget
     gh
+    telegram-desktop
   ];
 
   services.logind.settings.Login = {
