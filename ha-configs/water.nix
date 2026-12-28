@@ -5,6 +5,8 @@ let
   collectionKey = "energy_water-usage";
   summaryModule = ./verto-water-summary.js;
   summaryVersion = builtins.substring 0 12 (builtins.hashFile "sha256" summaryModule);
+  # Set this to the Miele washing machine's Water consumption entity ID.
+  washingMachineEntity = null;
   meters = [
     {
       kind = "cold";
@@ -66,6 +68,7 @@ let
             type = "custom:verto-water-summary";
             collection_key = collectionKey;
             meters = map (meter: { entity = meterEntity meter; inherit (meter) color; }) meters;
+            washing_machine_entity = washingMachineEntity;
           }
           {
             type = "statistics-graph";

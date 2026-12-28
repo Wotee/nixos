@@ -22,6 +22,12 @@ class VertoWaterSummary extends HTMLElement {
         .volume, .operator { font-size: 1.25rem; font-weight: 600; }
         .volume { margin-top: 4px; overflow-wrap: anywhere; }
         .message { margin: 0 16px 12px; color: var(--secondary-text-color); }
+        .flow { margin: 0; padding: 0 16px 12px; color: var(--primary-text-color); }
+        .flow figcaption { margin-bottom: 8px; font-weight: 600; }
+        .flow svg { display: block; width: 100%; height: auto; }
+        .flow text { fill: var(--primary-text-color); font-size: 13px; }
+        .flow .node-volume { fill: var(--secondary-text-color); font-size: 12px; }
+        .flow-note { margin: 4px 0 0; color: var(--secondary-text-color); }
       </style>
       <ha-card>
         <div class="equation" role="status">
@@ -32,6 +38,13 @@ class VertoWaterSummary extends HTMLElement {
           <div class="term"><span class="label">Total</span><strong class="volume">—</strong></div>
         </div>
         <p class="message" hidden></p>
+        <figure class="flow">
+          <figcaption>Water use breakdown</figcaption>
+          <div class="flow-diagram" hidden>
+            <svg viewBox="0 0 350 166" role="img"></svg>
+          </div>
+          <p class="flow-note" role="status">Waiting for water readings.</p>
+        </figure>
       </ha-card>`;
   }
 
@@ -63,7 +76,7 @@ class VertoWaterSummary extends HTMLElement {
   }
 
   getCardSize() {
-    return 2;
+    return 5;
   }
 
   #subscribe(attempt = 0) {
@@ -101,20 +114,23 @@ class VertoWaterSummary extends HTMLElement {
     if (endTime.getMilliseconds() === 999) endTime.setMilliseconds(1000);
 
     try {
-      const results = await Promise.all(this.#config.meters.map(({ entity }) =>
-        this.#hass.callWS({
-          type: "recorder/statistic_during_period",
-          statistic_id: entity,
-          fixed_period: { start_time: start.toISOString(), end_time: endTime.toISOString() },
-          types: ["change"],
-          units: { volume: "L" },
-        }),
-      ));
+      const readUsage = (entity) => this.#hass.callWS({
+        type: "recorder/statistic_during_period",
+        statistic_id: entity,
+        fixed_period: { start_time: start.toISOString(), end_time: endTime.toISOString() },
+        types: ["change"],
+        units: { volume: "L" },
+      }).then(({ change }) => change);
+      const [cold, hot, washingMachine] = await Promise.all([
+        ...this.#config.meters.map(({ entity }) => readUsage(entity)),
+        this.#config.washing_machine_entity
+          ? readUsage(this.#config.washing_machine_entity).catch(() => null)
+          : null,
+      ]);
       if (request !== this.#request) return;
 
-      const [cold, hot] = results.map(({ change }) => change);
       const total = Number.isFinite(cold) && Number.isFinite(hot) ? cold + hot : null;
-      this.#showUsage([cold, hot, total]);
+      this.#showUsage([cold, hot, total], "", washingMachine);
     } catch {
       if (request === this.#request) {
         this.#showUsage([], "Could not load water usage for the selected dates.");
@@ -122,16 +138,94 @@ class VertoWaterSummary extends HTMLElement {
     }
   }
 
-  #showUsage(values, error = "") {
+  #showUsage(values, error = "", washingMachine = null) {
     const format = new Intl.NumberFormat(this.#hass.locale?.language);
+    const litres = (value) => Number.isFinite(value) ? `${format.format(value)} L` : "—";
     this.shadowRoot.querySelectorAll(".volume").forEach((field, index) => {
-      const value = values[index];
-      field.textContent = Number.isFinite(value) ? `${format.format(value)} L` : "—";
+      field.textContent = litres(values[index]);
     });
     const message = this.shadowRoot.querySelector(".message");
     message.textContent = error;
     message.hidden = !error;
+    this.#showFlow(values, washingMachine, litres, Boolean(error));
   }
+
+  #showFlow([cold, hot, total], washingMachine, litres, failed) {
+    const diagram = this.shadowRoot.querySelector(".flow-diagram");
+    const note = this.shadowRoot.querySelector(".flow-note");
+    diagram.hidden = true;
+    note.textContent = "Waiting for water readings.";
+    note.hidden = failed;
+    if (total === undefined) return;
+    if (total === null || cold < 0 || hot < 0) {
+      note.textContent = "The breakdown needs valid hot and cold readings for the selected dates.";
+      return;
+    }
+    if (total === 0) {
+      note.textContent = "Verto recorded no water use for the selected dates.";
+      return;
+    }
+
+    const washerReported = Number.isFinite(washingMachine) && washingMachine >= 0;
+    const showWasher = washerReported && washingMachine <= cold;
+    note.hidden = !this.#config.washing_machine_entity || showWasher;
+    note.textContent = washerReported
+      ? "Washing machine usage exceeds the cold meter's change for these dates. Try a wider date range."
+      : "No washing machine reading is available for the selected dates.";
+
+    const plotHeight = 88;
+    const top = 33;
+    const gap = 32;
+    const barWidth = 9;
+    const node = (label, value, color, x, y) => ({
+      label, value, color, x, y, height: value / total * plotHeight,
+    });
+    const source = node("Total water", total, "currentColor", 12, top + gap / 2);
+    const coldNode = node("Cold water", cold, this.#config.meters[0].color, showWasher ? 120 : 228, top);
+    const hotNode = node("Hot water", hot, this.#config.meters[1].color, coldNode.x, top + coldNode.height + gap);
+    const nodes = [source, coldNode, hotNode];
+    const links = [[source, coldNode, 0], [source, hotNode, coldNode.height]];
+    if (showWasher) {
+      const washer = node("Washing machine", washingMachine, coldNode.color, 229, top);
+      const other = node("Other cold water", cold - washingMachine, coldNode.color, 229, top + washer.height + gap);
+      nodes.push(washer, other);
+      links.push([coldNode, washer, 0], [coldNode, other, washer.height]);
+    }
+
+    const svg = diagram.querySelector("svg");
+    svg.replaceChildren();
+    svg.setAttribute("aria-label", nodes.map(({ label, value }) => `${label}: ${litres(value)}`).join(". "));
+    for (const [from, to, offset] of links) {
+      if (to.height === 0) continue;
+      const startX = from.x + barWidth;
+      const startY = from.y + offset;
+      const endX = to.x;
+      const endY = to.y;
+      const middleX = (startX + endX) / 2;
+      svg.append(svgElement("path", {
+        fill: to.color,
+        "fill-opacity": 0.32,
+        d: `M ${startX} ${startY} C ${middleX} ${startY}, ${middleX} ${endY}, ${endX} ${endY}
+            v ${to.height} C ${middleX} ${endY + to.height}, ${middleX} ${startY + to.height},
+            ${startX} ${startY + to.height} Z`,
+      }));
+    }
+    for (const { label, value, color, x, y, height } of nodes) {
+      svg.append(
+        svgElement("rect", { x, y, width: barWidth, height, rx: 2, fill: color }),
+        svgElement("text", { x, y: y - 18 }, label),
+        svgElement("text", { x, y: y - 4, class: "node-volume" }, litres(value)),
+      );
+    }
+    diagram.hidden = false;
+  }
+}
+
+function svgElement(tag, attributes, text = "") {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.textContent = text;
+  return element;
 }
 
 customElements.define("verto-water-summary", VertoWaterSummary);
