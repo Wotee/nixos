@@ -70,7 +70,7 @@ let
             washing_machine_entity = washingMachineEntity;
           }
           {
-            type = "statistics-graph";
+            type = "custom:verto-water-statistics-graph";
             title = "Daily water use";
             chart_type = "bar";
             period = "day";

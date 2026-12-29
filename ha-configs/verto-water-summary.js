@@ -1,4 +1,9 @@
 const VERTO_REPORTING_LAG_MS = 3 * 60 * 60 * 1000;
+const WATER_VOLUME_FORMAT = new Intl.NumberFormat("fi-FI");
+const SANKEY_VOLUME_FORMAT = new Intl.NumberFormat("fi-FI", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 class VertoWaterSummary extends HTMLElement {
   #hass;
@@ -138,18 +143,17 @@ class VertoWaterSummary extends HTMLElement {
   }
 
   #showUsage(values, error = "", washingMachine = null, provisional = false) {
-    const format = new Intl.NumberFormat(this.#hass.locale?.language);
-    const litres = (value) => Number.isFinite(value) ? `${format.format(value)} L` : "—";
     this.shadowRoot.querySelectorAll(".volume").forEach((field, index) => {
-      field.textContent = litres(values[index]);
+      const value = values[index];
+      field.textContent = Number.isFinite(value) ? `${WATER_VOLUME_FORMAT.format(value)} L` : "—";
     });
     const message = this.shadowRoot.querySelector(".message");
     message.textContent = error;
     message.hidden = !error;
-    return this.#showFlow(values, washingMachine, litres, Boolean(error), provisional);
+    return this.#showFlow(values, washingMachine, Boolean(error), provisional);
   }
 
-  async #showFlow([cold, hot, total], washingMachine, litres, failed, provisional) {
+  async #showFlow([cold, hot, total], washingMachine, failed, provisional) {
     const diagram = this.shadowRoot.querySelector(".flow-diagram");
     const note = this.shadowRoot.querySelector(".flow-note");
     diagram.hidden = true;
@@ -162,6 +166,7 @@ class VertoWaterSummary extends HTMLElement {
     const meterReported = Number.isFinite(total) && cold >= 0 && hot >= 0;
     const washerReported = Number.isFinite(washingMachine) && washingMachine >= 0;
     const showWasher = meterReported && total > 0 && washerReported && washingMachine <= cold;
+    const litres = (value) => `${SANKEY_VOLUME_FORMAT.format(value)} L`;
     const notes = [];
     if (provisional) {
       notes.push("Provisional: Verto totals can lag by about three hours.");
@@ -241,4 +246,49 @@ async function loadWaterSankeyChart() {
   }
 }
 
+class VertoWaterStatisticsGraph extends HTMLElement {
+  #config;
+  #card;
+
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>:host { display: block; }</style><div class="chart"></div>`;
+    root.addEventListener("context-request", (event) => {
+      if (event.context !== "hassInternationalization") return;
+      event.stopPropagation();
+
+      // Forward HA's locale updates with a number format for this chart only.
+      const request = new Event("context-request", { bubbles: true, composed: true });
+      Object.assign(request, {
+        context: event.context,
+        contextTarget: event.contextTarget,
+        subscribe: event.subscribe,
+        callback: (value, unsubscribe) => event.callback({
+          ...value,
+          locale: { ...value.locale, number_format: "space_comma" },
+        }, unsubscribe),
+      });
+      this.dispatchEvent(request);
+    });
+  }
+
+  setConfig(config) {
+    this.#config = config;
+    const container = this.shadowRoot.querySelector(".chart");
+    window.loadCardHelpers().then(({ createCardElement }) => {
+      if (this.#config !== config) return;
+      this.#card = createCardElement({ ...config, type: "statistics-graph" });
+      container.replaceChildren(this.#card);
+    }).catch(() => {
+      if (this.#config === config) container.textContent = "Could not load the daily water chart.";
+    });
+  }
+
+  getCardSize() {
+    return this.#card?.getCardSize?.() ?? 9;
+  }
+}
+
 customElements.define("verto-water-summary", VertoWaterSummary);
+customElements.define("verto-water-statistics-graph", VertoWaterStatisticsGraph);
