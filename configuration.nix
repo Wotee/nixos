@@ -60,26 +60,26 @@
       homeassistant = {
         external_url = "http://192.168.101.156:8123";
         internal_url = "http://192.168.101.156:8123";
-	auth_providers = [
-	  { type = "homeassistant"; }
-	  {
-	    type = "trusted_networks";
-	    trusted_networks = [ "192.168.101.0/24" "127.0.0.1" ];
-	    allow_bypass_login = false;
-	  }
-	];
+        auth_providers = [
+          { type = "homeassistant"; }
+          {
+            type = "trusted_networks";
+            trusted_networks = [ "192.168.101.0/24" "127.0.0.1" ];
+            allow_bypass_login = false;
+          }
+        ];
       };
       http = {
         server_host = "0.0.0.0";
         trusted_proxies = [ "192.168.101.0/24" ];
         use_x_forwarded_for = true;
       };
+      mobile_app = {};
     };
     extraComponents = [
       "hue"
       "google_translate"
       "miele"
-      "mobile_app"
     ];
     extraPackages = python3Packages: with python3Packages; [
       aiousbwatcher
