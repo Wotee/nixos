@@ -174,6 +174,14 @@
     AllowHybridSleep = "no";
   };
 
+  hardware.bluetooth = {
+    enable = true;
+    powerOnBoot = true;
+  };
+
+  # Prevent the BT service from restarting and dropping connections on rebuild
+  systemd.services.bluetooth.unitConfig.X-RestartIfChanged = false;
+
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
   # programs.mtr.enable = true;
