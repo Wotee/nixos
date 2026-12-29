@@ -131,6 +131,9 @@
     isNormalUser = true;
     description = "Wote";
     extraGroups = [ "networkmanager" "wheel" ];
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPKnEgSnKJGY0XAzZGr1ETlnOeLeFr6CglbmduyLwK7m"
+    ];
     packages = with pkgs; [
     #  thunderbird
     ];
@@ -192,8 +195,16 @@
 
   # List services that you want to enable:
 
-  # Enable the OpenSSH daemon.
-  # services.openssh.enable = true;
+  services.openssh = {
+    enable = true;
+    openFirewall = true;
+    settings = {
+      AllowUsers = [ "wote" ];
+      PermitRootLogin = "no";
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+  };
 
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
