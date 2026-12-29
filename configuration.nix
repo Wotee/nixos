@@ -81,6 +81,19 @@
       "google_translate"
       "miele"
     ];
+    customComponents = [
+      (pkgs.buildHomeAssistantComponent rec {
+        owner = "Jameshooper";
+        domain = "tampere_sahko";
+        version = "0.2.1";
+        src = pkgs.fetchFromGitHub {
+          inherit owner;
+          repo = "tampere-sahko-ha";
+          tag = "v${version}";
+          hash = "sha256-HyzNM3VlQT2XksHwEHqwaXHJzGXvvbD7SnDQJbOVOrA=";
+        };
+      })
+    ];
     extraPackages = python3Packages: with python3Packages; [
       aiousbwatcher
       serialx
