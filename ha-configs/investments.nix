@@ -19,6 +19,35 @@ let
         cards = [
           {
             type = "markdown";
+            title = "Nordea";
+            content = ''
+              {% set accounts = integration_entities('enablebanking')
+                | select('is_state_attr', 'aspsp', 'Nordea') | sort %}
+              {% for account in accounts %}
+              {% if accounts | length > 1 %}
+              ### Account {{ loop.index }}
+              {% endif %}
+              {% if is_number(states(account)) %}
+              **{{ states(account, rounded=True, with_unit=True) }}**
+
+              {% set updated = state_attr(account, 'last_success_at') | as_datetime(none) %}
+              {% if updated %}
+              Last updated: {{ as_local(updated).strftime('%d.%m.%Y %H:%M') }}.
+              {% endif %}
+              {% if state_attr(account, 'stale') or state_attr(account, 'last_error') %}
+
+              This balance may be out of date.
+              {% endif %}
+              {% else %}
+              Balance unavailable.
+              {% endif %}
+              {% else %}
+              No Nordea balance is available.
+              {% endfor %}
+            '';
+          }
+          {
+            type = "markdown";
             title = "Mandatum Bonus 80";
             content = ''
               ${readFeed}

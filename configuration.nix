@@ -6,6 +6,7 @@
       ./hardware-configuration.nix
       ./ha-configs/water.nix
       ./ha-configs/investments.nix
+      ./ha-configs/dishwasher.nix
     ];
 
   nix.settings.experimental-features = [
@@ -81,6 +82,7 @@
       "hue"
       "google_translate"
       "miele"
+      "lg_thinq"
     ];
     customComponents = [
       (pkgs.buildHomeAssistantComponent rec {
@@ -93,6 +95,18 @@
           tag = "v${version}";
           hash = "sha256-HyzNM3VlQT2XksHwEHqwaXHJzGXvvbD7SnDQJbOVOrA=";
         };
+      })
+      (pkgs.buildHomeAssistantComponent rec {
+        owner = "SurfHost";
+        domain = "enablebanking";
+        version = "0.8.0";
+        src = pkgs.fetchFromGitHub {
+          inherit owner;
+          repo = "ha-enablebanking";
+          tag = "v${version}";
+          hash = "sha256-ZgteQVfzDxiAn7S0rxgBE8ss14pr3IaqEBkKSy4ME8I=";
+        };
+        patches = [ ./ha-configs/enablebanking-booked-balance.patch ];
       })
     ];
     extraPackages = python3Packages: with python3Packages; [

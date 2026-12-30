@@ -14,11 +14,17 @@
       modules = [
         ./configuration.nix
         verto-water.nixosModules.default
-        ({ pkgs, ... }: {
-          # The Home Assistant data directory uses HTTP storage version 3.
-          services.home-assistant.package =
-            nixpkgs-home-assistant.legacyPackages.${pkgs.stdenv.hostPlatform.system}.home-assistant;
-        })
+        ({ pkgs, ... }:
+          let
+            haPkgs = nixpkgs-home-assistant.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+          in
+          {
+            services.home-assistant = {
+              # The Home Assistant data directory uses HTTP storage version 3.
+              package = haPkgs.home-assistant;
+              customComponents = [ haPkgs.home-assistant-custom-components.smartthinq-sensors ];
+            };
+          })
       ];
     };
   };
