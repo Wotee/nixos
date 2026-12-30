@@ -5,6 +5,7 @@
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
       ./ha-configs/water.nix
+      ./ha-configs/investments.nix
     ];
 
   nix.settings.experimental-features = [
