@@ -1,4 +1,4 @@
-{ ... }:
+{ pkgs, ... }:
 
 let
   cycleSensor = "sensor.keittio_tiskikone_current_cycle";
@@ -8,9 +8,45 @@ let
 
   countKey = "dishwasher_cycles_since_clean";
   countEntity = "counter.${countKey}";
+  cleanInterval = 30;
   activeCycleKey = "dishwasher_active_cycle";
   activeCycleEntity = "input_select.${activeCycleKey}";
   reminderId = "dishwasher_machine_clean_due";
+
+  maintenanceDashboard = (pkgs.formats.yaml { }).generate "appliance-maintenance-dashboard.yaml" {
+    views = [
+      {
+        title = "Maintenance";
+        path = "overview";
+        type = "sections";
+        max_columns = 1;
+        sections = [
+          {
+            type = "grid";
+            cards = [
+              {
+                type = "markdown";
+                title = "Dishwasher";
+                entity_id = countEntity;
+                content = ''
+                  {% set count = states('${countEntity}') | int(none) %}
+                  {% if count is none %}
+                  Cycle count unavailable
+                  {% else %}
+                  **{{ count }}/${toString cleanInterval}** cycles since Machine Clean
+                  {% if count >= ${toString cleanInterval} %}
+
+                  Machine Clean is due.
+                  {% endif %}
+                  {% endif %}
+                '';
+              }
+            ];
+          }
+        ];
+      }
+    ];
+  };
 
   forgetCycle = {
     action = "input_select.select_option";
@@ -20,6 +56,13 @@ let
 in
 {
   services.home-assistant.config = {
+    lovelace.dashboards.appliance-maintenance = {
+      mode = "yaml";
+      title = "Appliance Maintenance";
+      show_in_sidebar = true;
+      filename = "${maintenanceDashboard}";
+    };
+
     counter.${countKey} = {
       name = "Dishwasher cycles since Machine Clean";
       icon = "mdi:dishwasher";
@@ -108,13 +151,13 @@ in
       {
         id = "dishwasher_machine_clean_reminder";
         alias = "Dishwasher: Machine Clean reminder";
-        triggers = [ { trigger = "numeric_state"; entity_id = countEntity; above = 29; } ];
+        triggers = [ { trigger = "numeric_state"; entity_id = countEntity; above = cleanInterval - 1; } ];
         actions = [ {
           action = "persistent_notification.create";
           data = {
             notification_id = reminderId;
             title = "Dishwasher: Machine Clean due";
-            message = "The dishwasher completed 30 cycles since the last Machine Clean.";
+            message = "The dishwasher completed ${toString cleanInterval} cycles since the last Machine Clean.";
           };
         } ];
       }
