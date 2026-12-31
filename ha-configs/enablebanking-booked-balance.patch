@@ -1,0 +1,19 @@
+--- a/custom_components/enablebanking/api.py
++++ b/custom_components/enablebanking/api.py
+@@ -56,10 +56,10 @@
+-# Interim available first: it is updated during the day, while closing booked
+-# only moves once the bank closes the day, so it lags by up to a day. Banks that
+-# do not report ITAV fall back to closing booked (issue #12).
++# Prefer booked figures for net worth because available balances can include
++# a credit facility. Keep available and expected balances as fallbacks when
++# the bank does not return a booked figure.
+ _BALANCE_TYPE_PREFERENCE: tuple[str, ...] = (
+-    "ITAV",  # interim available
++    "ITBD",  # interim booked
+     "CLBD",  # closing booked
+-    "XPCD",  # expected
+-    "ITBD",  # interim booked
+     "OPBD",  # opening booked
++    "ITAV",  # interim available
++    "XPCD",  # expected
+ )

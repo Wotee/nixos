@@ -71,6 +71,24 @@ in
       restore = true;
     };
 
+    template = [
+      {
+        binary_sensor = [
+          {
+            unique_id = "dishwasher_machine_clean_due";
+            default_entity_id = "binary_sensor.dishwasher_machine_clean_due";
+            device_class = "problem";
+            name = ''
+              {%- set count = states('${countEntity}') | int(none) -%}
+              Dishwasher Machine Clean ({{ count if count is not none else '—' }}/${toString cleanInterval})
+            '';
+            availability = "{{ is_number(states('${countEntity}')) }}";
+            state = "{{ states('${countEntity}') | int(0) >= ${toString cleanInterval} }}";
+          }
+        ];
+      }
+    ];
+
     input_select.${activeCycleKey} = {
       name = "Dishwasher active cycle";
       options = [ "idle" "wash" "machine_clean" ];
