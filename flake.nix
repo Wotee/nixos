@@ -21,7 +21,14 @@
           {
             services.home-assistant = {
               # The Home Assistant data directory uses HTTP storage version 3.
-              package = haPkgs.home-assistant;
+              package = haPkgs.home-assistant.override {
+                packageOverrides = self: super: {
+                  python-roborock = super.python-roborock.overridePythonAttrs (oldAttrs: {
+                    # The pinned package requires PyCryptodome 3.x, but nixpkgs supplies 4.x.
+                    pythonRelaxDeps = (oldAttrs.pythonRelaxDeps or [ ]) ++ [ "pycryptodome" ];
+                  });
+                };
+              };
               customComponents = [ haPkgs.home-assistant-custom-components.smartthinq-sensors ];
             };
           })

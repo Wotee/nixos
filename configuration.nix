@@ -83,6 +83,7 @@
       "google_translate"
       "miele"
       "lg_thinq"
+      "roborock"
     ];
     customComponents = [
       (pkgs.buildHomeAssistantComponent rec {
