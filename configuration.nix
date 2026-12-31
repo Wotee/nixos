@@ -7,6 +7,7 @@
       ./ha-configs/water.nix
       ./ha-configs/investments.nix
       ./ha-configs/dishwasher.nix
+      ./ha-configs/roborock-charging.nix
     ];
 
   nix.settings.experimental-features = [
