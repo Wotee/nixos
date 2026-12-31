@@ -13,41 +13,6 @@ let
   activeCycleEntity = "input_select.${activeCycleKey}";
   reminderId = "dishwasher_machine_clean_due";
 
-  maintenanceDashboard = (pkgs.formats.yaml { }).generate "appliance-maintenance-dashboard.yaml" {
-    views = [
-      {
-        title = "Maintenance";
-        path = "overview";
-        type = "sections";
-        max_columns = 1;
-        sections = [
-          {
-            type = "grid";
-            cards = [
-              {
-                type = "markdown";
-                title = "Dishwasher";
-                entity_id = countEntity;
-                content = ''
-                  {% set count = states('${countEntity}') | int(none) %}
-                  {% if count is none %}
-                  Cycle count unavailable
-                  {% else %}
-                  **{{ count }}/${toString cleanInterval}** cycles since Machine Clean
-                  {% if count >= ${toString cleanInterval} %}
-
-                  Machine Clean is due.
-                  {% endif %}
-                  {% endif %}
-                '';
-              }
-            ];
-          }
-        ];
-      }
-    ];
-  };
-
   forgetCycle = {
     action = "input_select.select_option";
     target.entity_id = activeCycleEntity;
@@ -55,12 +20,19 @@ let
   };
 in
 {
+  services.home-assistant.customComponents = [
+    (pkgs.buildHomeAssistantComponent {
+      owner = "local";
+      domain = "dishwasher_maintenance";
+      version = "1.0.0";
+      src = ./dishwasher-maintenance;
+    })
+  ];
+
   services.home-assistant.config = {
-    lovelace.dashboards.appliance-maintenance = {
-      mode = "yaml";
-      title = "Appliance Maintenance";
-      show_in_sidebar = true;
-      filename = "${maintenanceDashboard}";
+    dishwasher_maintenance = {
+      area = "Keittiö";
+      unique_id = reminderId;
     };
 
     counter.${countKey} = {
@@ -75,12 +47,12 @@ in
       {
         binary_sensor = [
           {
-            unique_id = "dishwasher_machine_clean_due";
-            default_entity_id = "binary_sensor.dishwasher_machine_clean_due";
+            unique_id = reminderId;
+            default_entity_id = "binary_sensor.${reminderId}";
             device_class = "problem";
             name = ''
               {%- set count = states('${countEntity}') | int(none) -%}
-              Dishwasher Machine Clean ({{ count if count is not none else '—' }}/${toString cleanInterval})
+              Dishwasher clean {{ count if count is not none else '—' }}/${toString cleanInterval}
             '';
             availability = "{{ is_number(states('${countEntity}')) }}";
             state = "{{ states('${countEntity}') | int(0) >= ${toString cleanInterval} }}";
