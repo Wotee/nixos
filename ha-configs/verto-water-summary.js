@@ -1,4 +1,3 @@
-const VERTO_REPORTING_LAG_MS = 3 * 60 * 60 * 1000;
 const WATER_VOLUME_FORMAT = new Intl.NumberFormat("fi-FI");
 const SANKEY_VOLUME_FORMAT = new Intl.NumberFormat("fi-FI", {
   minimumFractionDigits: 1,
@@ -133,8 +132,7 @@ class VertoWaterSummary extends HTMLElement {
       if (request !== this.#request) return;
 
       const total = Number.isFinite(cold) && Number.isFinite(hot) ? cold + hot : null;
-      const provisional = endTime.getTime() > Date.now() - VERTO_REPORTING_LAG_MS;
-      await this.#showUsage([cold, hot, total], "", washingMachine, provisional);
+      await this.#showUsage([cold, hot, total], "", washingMachine);
     } catch {
       if (request === this.#request) {
         this.#showUsage([], "Could not load water usage for the selected dates.");
@@ -142,7 +140,7 @@ class VertoWaterSummary extends HTMLElement {
     }
   }
 
-  #showUsage(values, error = "", washingMachine = null, provisional = false) {
+  #showUsage(values, error = "", washingMachine = null) {
     this.shadowRoot.querySelectorAll(".volume").forEach((field, index) => {
       const value = values[index];
       field.textContent = Number.isFinite(value) ? `${WATER_VOLUME_FORMAT.format(value)} L` : "—";
@@ -150,10 +148,10 @@ class VertoWaterSummary extends HTMLElement {
     const message = this.shadowRoot.querySelector(".message");
     message.textContent = error;
     message.hidden = !error;
-    return this.#showFlow(values, washingMachine, Boolean(error), provisional);
+    return this.#showFlow(values, washingMachine, Boolean(error));
   }
 
-  async #showFlow([cold, hot, total], washingMachine, failed, provisional) {
+  async #showFlow([cold, hot, total], washingMachine, failed) {
     const diagram = this.shadowRoot.querySelector(".flow-diagram");
     const note = this.shadowRoot.querySelector(".flow-note");
     diagram.hidden = true;
@@ -168,9 +166,6 @@ class VertoWaterSummary extends HTMLElement {
     const showWasher = meterReported && total > 0 && washerReported && washingMachine <= cold;
     const litres = (value) => `${SANKEY_VOLUME_FORMAT.format(value)} L`;
     const notes = [];
-    if (provisional) {
-      notes.push("Provisional: Verto totals can lag by about three hours.");
-    }
     if (!meterReported) {
       notes.push("The breakdown needs valid hot and cold readings for the selected dates.");
     } else if (total === 0) {
@@ -181,8 +176,6 @@ class VertoWaterSummary extends HTMLElement {
       if (Number.isFinite(cold) && washingMachine > cold) {
         notes.push("This exceeds the cold water Verto reported for these dates. The washer is shown separately.");
       }
-    } else if (this.#config.washing_machine_entity && !washerReported) {
-      notes.push("No washing machine reading is available for the selected dates.");
     }
     note.textContent = notes.join(" ");
     note.hidden = notes.length === 0;
