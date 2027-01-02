@@ -110,13 +110,14 @@ in
             unique_id = "mandatum_bonus_80_quote";
             # Keep the latest and starting prices together so each estimate uses one poll.
             value_template = ''
-              {%- if value_json is defined and value_json is sequence
-                    and value_json is not string and value_json is not mapping and value_json -%}
-                {%- set latest = value_json[-1] -%}
+              {# Mandatum can prefix the JSON with a UTF-8 byte order mark. #}
+              {%- set prices = value_json if value_json is defined else value.lstrip('\ufeff') | from_json(none) -%}
+              {%- if prices is sequence and prices is not string and prices is not mapping and prices -%}
+                {%- set latest = prices[-1] -%}
                 {%- if latest is sequence and latest | length == 2
                       and latest[0] is number and latest[1] is number and latest[1] > 0 -%}
                   {%- set baseline_timestamp = as_timestamp('${baselineDate}T00:00:00+00:00') * 1000 -%}
-                  {%- set baseline = value_json | selectattr(0, 'eq', baseline_timestamp) | first
+                  {%- set baseline = prices | selectattr(0, 'eq', baseline_timestamp) | first
                                       | default([none, none]) -%}
                   {%- set date = ((latest[0] / 1000) | timestamp_utc)[:10] -%}
                   {{- {'date': date, 'price': latest[1], 'baseline_price': baseline[1] | float(0)} | to_json -}}
