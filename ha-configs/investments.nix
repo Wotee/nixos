@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   baselineDate = "2026-12-29";
@@ -10,6 +10,8 @@ let
   dateEntity = "sensor.mandatum_bonus_80_valuation_date";
   readFeed = "{% set feed = states('${feedEntity}') | from_json({}) %}";
   readQuote = "{% set quote = state_attr('${quoteEntity}', 'quote') or {} %}";
+  graphModule = ./investments-history-graph.js;
+  graphVersion = builtins.substring 0 12 (builtins.hashFile "sha256" graphModule);
 
   investmentsDashboard = (pkgs.formats.yaml { }).generate "investments-dashboard.yaml" {
     views = [
@@ -77,10 +79,10 @@ let
             ];
           }
           {
-            type = "history-graph";
-            title = "Estimated value over time";
-            hours_to_show = 720;
-            entities = [ { entity = valueEntity; name = "Mandatum Bonus 80"; } ];
+            type = "custom:investments-history-graph";
+            title = "Total: Nordea + Mandatum";
+            days_to_show = 30;
+            mandatum_entity = valueEntity;
           }
         ];
       }
@@ -88,8 +90,15 @@ let
   };
 in
 {
+  systemd.services.home-assistant.preStart = lib.mkAfter ''
+    ${pkgs.coreutils}/bin/install -Dm644 ${graphModule} ${
+      lib.escapeShellArg "${config.services.home-assistant.configDir}/www/investments-history-graph.js"
+    }
+  '';
+
   services.home-assistant.config = {
     history = {};
+    frontend.extra_module_url = [ "/local/investments-history-graph.js?v=${graphVersion}" ];
 
     input_number.${balanceKey} = {
       name = "Mandatum Bonus 80 starting balance";
